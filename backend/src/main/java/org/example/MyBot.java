@@ -320,7 +320,7 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
     }
 
     private synchronized int cleanExpiredEvents() {
-        long now = System.currentTimeMillis()/1000+28800;
+        long now = System.currentTimeMillis() / 1000;
         long expiryThreshold = 86400;
         List<Event> expired = new ArrayList<>();
         for (Event e : eventsList) {
@@ -350,7 +350,7 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
     private MessageContext extractMessageContext(Message msg) {
         long chatId = msg.getChatId();
         String userName = msg.getFrom().getUserName();
-        Long time = msg.getDate().longValue() + 28800L;
+        Long time = msg.getDate().longValue();
 
         String messageText = msg.hasText() ? msg.getText() : msg.getCaption();
         boolean hasWord = messageText != null;
@@ -436,7 +436,7 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
 
     private void handleEditedMessage(Message msg) {
         String userName = msg.getFrom().getUserName();
-        long time = msg.getDate().longValue() + 28800L;
+        long time = msg.getDate().longValue();
         long chatId = msg.getChatId();
         Event recent = getLatestEvent(userName);
         if (recent==null||time-recent.time>86400) {

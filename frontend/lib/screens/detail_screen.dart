@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/event.dart';
 import '../services/favorites_notifier.dart';
 
@@ -152,6 +153,17 @@ class _DetailScreenState extends State<DetailScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.event.location),
         actions: [
+          IconButton(icon: Icon(Icons.map),
+            onPressed: () async {
+              final query = Uri.encodeComponent(widget.event.location);
+              final url = Uri.parse("https://www.google.com/maps/search/?api=1&query=$query");
+              if (await canLaunchUrl(url)) {
+                await launchUrl(url);
+              } else {
+                throw 'Could not launch $url';
+              }
+            },
+          ),
           IconButton(
             icon: Icon(
               _favoritesNotifier.isFavorite(widget.event.id)

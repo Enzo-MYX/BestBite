@@ -170,7 +170,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final now = DateTime.now();
     filtered = filtered.where((e) {
-      final diff = now.difference(e.time).inSeconds + 28800;
+      final diff = now.difference(e.time).inSeconds;
       return diff <= _filterNotifier.expireTime && diff >= 0;
     }).toList();
 

@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:advanced_searchable_dropdown/advanced_searchable_dropdown.dart';
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:flutter/services.dart';
@@ -401,45 +402,41 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                             ),
                           ),
                       ] else ...[
-                        // Preset loader
+                        // Preset loader, now with searchable dropdown
                         if (!_presetsLoaded)
                           const Padding(
                             padding: EdgeInsets.all(8.0),
                             child: CircularProgressIndicator(),
                           )
                         else
-                          DropdownButtonFormField<PresetLocation>(
-                            decoration: const InputDecoration(
-                              labelText: 'Select a location',
-                              border: OutlineInputBorder(),
-                            ),
-                            initialValue: selectedPreset,
-                            items: _presetLocations.map((loc) {
-                              return DropdownMenuItem(
-                                value: loc,
-                                child: Text(loc.name),
-                              );
-                            }).toList(),
-                            onChanged: (value) {
-                              setState(() {
-                                selectedPreset = value;
-                                if (value != null) {
-                                  latController.text = value.lat.toString();
-                                  lonController.text = value.lon.toString();
-                                }
-                              });
-                            },
-                            validator: (value) {
-                              if (value == null) return 'Please select a location';
-                              return null;
-                            },
-                          ),
-                        const SizedBox(height: 12),
-                        // Show the coordinates of the selected preset (read-only)
-                        if (selectedPreset != null)
-                          Text(
-                            'Lat: ${selectedPreset!.lat}, Lon: ${selectedPreset!.lon}',
-                            style: const TextStyle(color: Colors.grey),
+                          Column(
+                            children: [
+                              SearchableDropDown(
+                                menuList: _presetLocations.map((loc) {
+                                  return SearchableDropDownItem(
+                                    label: loc.name,
+                                    value: loc,
+                                  );
+                                }).toList(),
+                                value: selectedPreset,
+                                hintText: "Search for a location...",
+                                onSelected: (item) {
+                                  setState(() {
+                                    selectedPreset = item.value;
+                                    if (selectedPreset != null) {
+                                      latController.text = selectedPreset!.lat.toString();
+                                      lonController.text = selectedPreset!.lon.toString();
+                                    }
+                                  });
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              if (selectedPreset != null)
+                                Text(
+                                  'Selected: ${selectedPreset!.name} (${selectedPreset!.lat}, ${selectedPreset!.lon})',
+                                  style: const TextStyle(color: Colors.green),
+                                ),
+                            ],
                           ),
                       ],
 
