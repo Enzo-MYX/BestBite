@@ -15,6 +15,7 @@ class _FilterOrderScreenState extends State<FilterOrderScreen> {
 
   final TextEditingController _customNumberController = TextEditingController();
   String? _customUnitValue;
+  final TextEditingController _refreshController = TextEditingController();
 
   @override
   void initState() {
@@ -33,6 +34,7 @@ class _FilterOrderScreenState extends State<FilterOrderScreen> {
     }
     _customNumberController.text = _notifier.customNumber.toString();
     _customUnitValue = _notifier.customUnit;
+    _refreshController.text = _notifier.refreshIntervalSeconds.toString();
   }
 
   @override
@@ -64,6 +66,13 @@ class _FilterOrderScreenState extends State<FilterOrderScreen> {
     );
   }
 
+  void _updateRefreshInterval() {
+    final int? value = int.tryParse(_refreshController.text);
+    if (value != null && value > 0) {
+      _notifier.setRefreshInterval(value);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -78,6 +87,7 @@ class _FilterOrderScreenState extends State<FilterOrderScreen> {
                 _selectedPreset = '1.5h';
                 _customNumberController.text = '90';
                 _customUnitValue = 'minutes';
+                _refreshController.text = '30';
               });
             },
             style: TextButton.styleFrom(
@@ -210,6 +220,34 @@ class _FilterOrderScreenState extends State<FilterOrderScreen> {
             title: const Text('Reverse order'),
             value: _notifier.reverse,
             onChanged: (_) => _notifier.toggleRev(),
+          ),
+          const Divider(height: 32),
+          const Text('Auto-refresh', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: _refreshController,
+                  decoration: const InputDecoration(
+                    labelText: 'Interval (seconds)',
+                    border: OutlineInputBorder(),
+                  ),
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => _updateRefreshInterval(),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'seconds',
+                style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Current: ${_notifier.refreshIntervalSeconds}s',
+            style: const TextStyle(fontSize: 14, color: Colors.blueGrey),
           ),
         ],
       ),

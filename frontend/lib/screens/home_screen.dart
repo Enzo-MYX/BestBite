@@ -34,6 +34,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Set<int> _previousIds = {};
   String _locationStatus = 'Initializing...';//not utilized for now
 
+  Timer? _refreshTimer;
+
   @override
   void initState() {
     super.initState();
@@ -45,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _filterNotifier.addListener(_onFilterChanged);
     _favoritesNotifier = FavoritesNotifier.instance;
     _favoritesNotifier.addListener(_onFavoritesChanged);
-    // Auto-refresh every 30 seconds
+    // Auto-refresh with saved interval
     _startAutoRefresh();
   }
 
@@ -84,13 +86,16 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Timer? _refreshTimer;
   void _startAutoRefresh() {
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
-      if (mounted) {
-        _loadEvents();
-      }
-    });
+    _refreshTimer?.cancel();
+    final interval = _filterNotifier.refreshIntervalSeconds;
+    if (interval > 0) {
+      _refreshTimer = Timer.periodic(Duration(seconds: interval), (timer) {
+        if (mounted) {
+          _loadEvents();
+        }
+      });
+    }
   }
 
   Future<void> _initLocation() async {
@@ -117,8 +122,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _toggleFavorite(int eventId) {
-    _favoritesNotifier.toggleFavorite(eventId);
+  void _toggleFavorite(int hash) {
+    _favoritesNotifier.toggleFavorite(hash);
   }
 
   void _onRegionChanged() {
@@ -126,6 +131,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _onFilterChanged() {
+    // Restart timer in case interval changed
+    _startAutoRefresh();
     setState(() {});
   }
 
@@ -162,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
     var filtered = List<Event>.from(events);
 
     if (_filterNotifier.onlyFavorites) {
-      filtered = filtered.where((e) => _favoritesNotifier.isFavorite(e.id)).toList();
+      filtered = filtered.where((e) => _favoritesNotifier.isFavorite(e.hash)).toList();
     }
     if (_filterNotifier.onlyWatched) {
       filtered = filtered.where((e) => _isEventInRegion(e)).toList();
@@ -228,7 +235,12 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           // Show error message if something went wrong
           if (snapshot.hasError) {
-            return Center(child: Text('Error: ${snapshot.error}'));
+            return Center(
+              child: Image.asset(
+                'assets/fallback.jpg',
+                fit: BoxFit.cover,
+              ),
+            );
           }
           // If no data or empty list
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
@@ -253,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
               itemCount: filteredEvents.length,
               itemBuilder: (context, index) {
                 final event = filteredEvents[index];
-                final isFav = _favoritesNotifier.isFavorite(event.id);
+                final isFav = _favoritesNotifier.isFavorite(event.hash);
                 String distanceText = '...';
                 if (_currentLat != 0.0 || _currentLon != 0.0) {
                   double dist = event.distanceFrom(_currentLat, _currentLon);
@@ -372,7 +384,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     : Colors.grey,
                               ),
                               onPressed: () =>
-                                  _toggleFavorite(event.id),
+                                  _toggleFavorite(event.hash),
                             ),
                           ],
                         ),

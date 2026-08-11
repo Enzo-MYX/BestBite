@@ -23,6 +23,7 @@ class SettingsSaver {
       'customUnit': filter.customUnit,
       'orderBy': filter.orderBy,
       'reverse': filter.reverse,
+      'refreshIntervalSeconds': filter.refreshIntervalSeconds,
     };
     await prefs.setString('filter', jsonEncode(filterMap));
 
@@ -55,6 +56,7 @@ class SettingsSaver {
       filter.customUnit = filterMap['customUnit'] ?? 'minutes';
       filter.orderBy = filterMap['orderBy'] ?? 'none';
       filter.reverse = filterMap['reverse'] ?? false;
+      filter.refreshIntervalSeconds = (filterMap['refreshIntervalSeconds'] as int?) ?? 30;
       filter.notifyListeners(); // trigger UI updates
     }
 

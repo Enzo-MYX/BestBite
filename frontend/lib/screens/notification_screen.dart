@@ -1,11 +1,10 @@
-import 'dart:math';
-
+import 'dart:convert';
 import 'package:advanced_searchable_dropdown/advanced_searchable_dropdown.dart';
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/location.dart';
 import '../services/region_notifier.dart';
 import '../models/region.dart';
@@ -26,6 +25,9 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
   List<PresetLocation> _presetLocations = [];
   bool _presetsLoaded = false;
 
+  // Custom presets (stored in SharedPreferences)
+  List<PresetLocation> _customPresets = [];
+
   final TextEditingController _distanceController = TextEditingController();
 
   @override
@@ -34,6 +36,7 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
     _regionNotifier = RegionNotifier.instance;
     _regionNotifier.addListener(_onRegionsChanged);
     _loadPresets(); // load from JSON file
+    _loadCustomPresets(); // load custom presets from SharedPreferences
     _distanceController.text = _regionNotifier.maxDistance.toString();
   }
 
@@ -46,12 +49,6 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
 
   void _onRegionsChanged() {
     setState(() {});
-  }
-
-  void onFieldChanged() {
-    setState(() {
-      _distanceController.text = _regionNotifier.maxDistance.toString();
-    });
   }
 
   // Load presets from assets/locations.json
@@ -82,6 +79,56 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
         _presetsLoaded = true;
       });
     }
+  }
+
+  // Load custom presets from SharedPreferences
+  Future<void> _loadCustomPresets() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String? data = prefs.getString('customPresets');
+    if (data != null) {
+      try {
+        final List<dynamic> list = jsonDecode(data);
+        final loaded = list.map((e) {
+          return PresetLocation(
+            name: e['name'] as String,
+            lat: e['lat'] as double,
+            lon: e['lon'] as double,
+          );
+        }).toList();
+        setState(() {
+          _customPresets = loaded;
+        });
+      } catch (e) {
+        // Ignore corrupted data
+        _customPresets = [];
+      }
+    } else {
+      _customPresets = [];
+    }
+  }
+
+  // Save custom presets to SharedPreferences
+  Future<void> _saveCustomPresets() async {
+    final prefs = await SharedPreferences.getInstance();
+    final list = _customPresets.map((p) => {
+      'name': p.name,
+      'lat': p.lat,
+      'lon': p.lon,
+    }).toList();
+    await prefs.setString('customPresets', jsonEncode(list));
+  }
+
+  // Add a custom preset
+  void _addCustomPreset(String name, double lat, double lon) {
+    // Check if name already exists in custom presets, overwrites if existing
+    final existingCustomIndex =
+    _customPresets.indexWhere((p) => p.name == name);
+    if (existingCustomIndex != -1) {
+      _customPresets.removeAt(existingCustomIndex);
+    }
+    _customPresets.add(PresetLocation(name: name, lat: lat, lon: lon));
+    _saveCustomPresets();
+    setState(() {});
   }
 
   @override
@@ -149,53 +196,53 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                     ],
                   )
                 ],
-              )
+              ),
             ),
           ),
           Expanded(
             child: regions.isEmpty
                 ? const Center(
-                  child: Text(
-                    'No regions defined.\nTap + to add one.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 16),
-                  ),
-                )
+              child: Text(
+                'No regions defined.\nTap + to add one.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16),
+              ),
+            )
                 : ListView.builder(
-                  itemCount: regions.length,
-                  itemBuilder: (context, index) {
-                    final region = regions[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      child: ListTile( // Title: show name if preset, else coordinates
-                        title: region.isPreset
-                            ? Text(
-                          region.name!,
-                          style: const TextStyle(fontSize: 14),
-                        )
-                            : Text(
-                          'Lat: ${region.lat.toStringAsFixed(4)}, '
+              itemCount: regions.length,
+              itemBuilder: (context, index) {
+                final region = regions[index];
+                return Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: ListTile( // Title: show name if preset, else coordinates
+                    title: region.isPreset
+                        ? Text(
+                      region.name!,
+                      style: const TextStyle(fontSize: 14),
+                    )
+                        : Text(
+                      'Lat: ${region.lat.toStringAsFixed(4)}, '
                           'Lon: ${region.lon.toStringAsFixed(4)}',
-                          style: const TextStyle(fontSize: 14),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ), // Subtitle: show name for non-preset regions
-                        subtitle: (!region.isPreset && region.name != null)
-                            ? Row(
-                              children: [
-                                const Icon(Icons.location_on, size: 16),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    '${region.name}',
-                                    overflow: TextOverflow.ellipsis,
-                                    maxLines: 1,
-                                  ),
-                                ), // I wanted to add a bit more in subtitles but there isn't enough length
-                              ],
-                            )
-                            : null,
-                    trailing: Row( // messed up the indentation while cut-pasting part of the code, I'll fix the rest later
+                      style: const TextStyle(fontSize: 14),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                    ), // Subtitle: show name for non-preset regions
+                    subtitle: (!region.isPreset && region.name != null)
+                        ? Row(
+                      children: [
+                        const Icon(Icons.location_on, size: 16),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            '${region.name}',
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
+                        ), // I wanted to add a bit more in subtitles but there isn't enough length
+                      ],
+                    )
+                        : null,
+                    trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         // Editable radius chip
@@ -258,11 +305,70 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
 
     final formKey = GlobalKey<FormState>();
 
+    bool presetJustCreated = false;
+
     showDialog(
       context: context,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setState) {
+
+            // Helper to enable/disable the "Save as Preset" button
+            bool canCreatePreset() {
+              return nameController.text.isNotEmpty &&
+                  latController.text.isNotEmpty &&
+                  lonController.text.isNotEmpty &&
+                  !presetJustCreated;
+            }
+
+            // Reset the "just created" flag when any of the three fields change
+            void _resetPresetFlag() {
+              setState(() {
+                presetJustCreated = false;
+              });
+            }
+
+            void _selectCustomPreset(PresetLocation preset) {
+              setState(() {
+                selectedPreset = preset;
+                latController.text = preset.lat.toString();
+                lonController.text = preset.lon.toString();
+              });
+            }
+
+            void _confirmDeleteCustomPreset(int index) {
+              showDialog(
+                context: context,
+                builder: (deleteContext) {
+                  return AlertDialog(
+                    title: const Text('Delete Custom Preset'),
+                    content: Text(
+                        'Are you sure you want to delete "${_customPresets[index].name}"?'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(deleteContext),
+                        child: const Text('Cancel'),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          setState(() {
+                            final removed = _customPresets[index];
+                            _customPresets.removeAt(index);
+                            if (selectedPreset == removed) {
+                              selectedPreset = null;
+                            }
+                            _saveCustomPresets();
+                          });
+                          Navigator.pop(deleteContext);
+                        },
+                        child: const Text('Delete', style: TextStyle(color: Colors.red)),
+                      ),
+                    ],
+                  );
+                },
+              );
+            }
+
             LatLng? pickedLocation;
             final locationService = Location();
             void _getCurrentLocation() async {
@@ -272,6 +378,7 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                   pickedLocation = LatLng(position.latitude, position.longitude);
                   latController.text = position.latitude.toString();
                   lonController.text = position.longitude.toString();
+                  _resetPresetFlag();
                 });
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -331,6 +438,7 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                               return 'Invalid number';
                             return null;
                           },
+                          onChanged: (_) => _resetPresetFlag(),
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
@@ -344,29 +452,78 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                               return 'Invalid number';
                             return null;
                           },
+                          onChanged: (_) => _resetPresetFlag(),
                         ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: nameController,
                           decoration: const InputDecoration(
-                              labelText: 'Name'
-                          ),
+                              labelText: 'Name (optional)'),
+                          onChanged: (_) => _resetPresetFlag(),
                         ),
                         const SizedBox(height: 16),
+
+                        // "Save as Preset" Button
                         Row(
                           children: [
                             Expanded(
                               child: ElevatedButton.icon(
+                                onPressed: canCreatePreset()
+                                    ? () {
+                                  final name = nameController.text.trim();
+                                  final lat = double.parse(latController.text);
+                                  final lon = double.parse(lonController.text);
+                                  _addCustomPreset(name, lat, lon);
+                                  setState(() {
+                                    presetJustCreated = true;
+                                  });
+                                }
+                                    : null,
+                                icon: const Icon(Icons.save),
+                                label: Text(
+                                    presetJustCreated
+                                        ? 'Saved!'
+                                        : 'Save as Preset'
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: presetJustCreated
+                                      ? Colors.green.shade100
+                                      : Colors.orange.shade100,
+                                  foregroundColor: presetJustCreated
+                                      ? Colors.green.shade800
+                                      : Colors.orange.shade800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: ElevatedButton.icon(
                                 onPressed: _getCurrentLocation,
                                 icon: const Icon(Icons.gps_fixed),
-                                label: const Text('Fetch current location'),
+                                label: const Text('Fetch location'),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: Colors.blue.shade100,
                                   foregroundColor: Colors.blue.shade800,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                          ],
+                        ),
+                        if (presetJustCreated)
+                          const Padding(
+                            padding: EdgeInsets.only(top: 8),
+                            child: Text(
+                              'Preset saved successfully!',
+                              style: TextStyle(
+                                color: Colors.green,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
                             Expanded(
                               child: ElevatedButton.icon(
                                 onPressed: () async {
@@ -379,6 +536,7 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                                       pickedLocation = result;
                                       latController.text = result.latitude.toString();
                                       lonController.text = result.longitude.toString();
+                                      _resetPresetFlag();
                                     });
                                   }
                                 },
@@ -410,14 +568,25 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                           )
                         else
                           Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               SearchableDropDown(
-                                menuList: _presetLocations.map((loc) {
-                                  return SearchableDropDownItem(
-                                    label: loc.name,
-                                    value: loc,
-                                  );
-                                }).toList(),
+                                menuList: [
+                                  // System presets
+                                  ..._presetLocations.map((loc) {
+                                    return SearchableDropDownItem(
+                                      label: loc.name,
+                                      value: loc,
+                                    );
+                                  }),
+                                  // Custom presets (marked with a prefix)
+                                  ..._customPresets.map((loc) {
+                                    return SearchableDropDownItem(
+                                      label: '[Custom] ${loc.name}',
+                                      value: loc,
+                                    );
+                                  }),
+                                ],
                                 value: selectedPreset,
                                 hintText: "Search for a location...",
                                 onSelected: (item) {
@@ -430,11 +599,74 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                                   });
                                 },
                               ),
-                              const SizedBox(height: 8),
-                              if (selectedPreset != null)
-                                Text(
-                                  'Selected: ${selectedPreset!.name} (${selectedPreset!.lat}, ${selectedPreset!.lon})',
-                                  style: const TextStyle(color: Colors.green),
+                              const SizedBox(height: 12),
+
+                              // Collapsible custom presets list
+                              if (_customPresets.isNotEmpty)
+                                ExpansionTile(
+                                  title: Text(
+                                    'Your Custom Presets (${_customPresets.length})',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14),
+                                  ),
+                                  initiallyExpanded: false,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      children: List.generate(
+                                          _customPresets.length, (index) {
+                                        final preset = _customPresets[index];
+                                        // Custom chip with clickable label and separate delete button
+                                        return Container(
+                                          decoration: BoxDecoration(
+                                            color: Colors.blue.shade50,
+                                            borderRadius:
+                                            BorderRadius.circular(20),
+                                            border: Border.all(color: Colors.blue.shade300),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 2),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              // Clickable label area
+                                              InkWell(
+                                                onTap: () => _selectCustomPreset(preset),
+                                                borderRadius:
+                                                BorderRadius.circular(20),
+                                                child: Padding(
+                                                  padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4),
+                                                  child: ConstrainedBox(
+                                                    constraints: const BoxConstraints(maxWidth: 180),
+                                                    child: Text(
+                                                      preset.name,
+                                                      style: const TextStyle(fontSize: 14),
+                                                      overflow: TextOverflow.ellipsis,
+                                                      maxLines: 1,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(Icons.close, size: 18, color: Colors.red),
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(),
+                                                onPressed: () {
+                                                  _confirmDeleteCustomPreset(index);
+                                                },
+                                                tooltip: 'Delete preset',
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }),
+                                    ),
+                                  ],
                                 ),
                             ],
                           ),
@@ -480,6 +712,11 @@ class _FilterNotificationScreenState extends State<FilterNotificationScreen> {
                             : nameController.text;
                       } else {
                         if (selectedPreset == null) {
+                          ScaffoldMessenger.of(dialogContext).showSnackBar(
+                            const SnackBar(
+                                content:
+                                Text('Please select a preset location')),
+                          );
                           return;
                         }
                         lat = selectedPreset!.lat;

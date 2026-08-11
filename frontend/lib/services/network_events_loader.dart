@@ -16,7 +16,7 @@ class NetworkEventLoader {
         throw Exception('Failed to load events: ${response.statusCode}');
       }
     } catch (e) {
-      return await EventLoader.loadEvents();
+      rethrow;
     }
   }
 }

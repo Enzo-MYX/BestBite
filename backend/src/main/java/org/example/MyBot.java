@@ -247,17 +247,49 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
         String fileName = chatId + "_" + timestamp + "_" + fileHash + "." + extension; // formatted in chatId_timestamp_FileId. mp4/jpg/gif
         Path targetPath = Paths.get("images/", fileName);
         if (Files.exists(targetPath)) {
-            System.out.println("Reusing exisiting file: "+fileName);
-            return "/images/"+fileName;
+            System.out.println("Reusing existing file: " + fileName);
+            return "/images/" + fileName;
         }
-        GetFile getFile = GetFile.builder().fileId(fileId).build();
-        org.telegram.telegrambots.meta.api.objects.File telegramFile = telegramClient.execute(getFile);
 
-        try (InputStream inputStream = telegramClient.downloadFileAsStream(telegramFile)) {
-            Files.createDirectories(targetPath.getParent());
-            Files.copy(inputStream, targetPath, StandardCopyOption.REPLACE_EXISTING);
+        int maxAttempts = 3;
+        int attempt = 0;
+        Exception lastException = null;
+
+        while (attempt < maxAttempts) {
+            attempt++;
+            try {
+                GetFile getFile = GetFile.builder().fileId(fileId).build();
+                org.telegram.telegrambots.meta.api.objects.File telegramFile = telegramClient.execute(getFile);
+                Files.createDirectories(targetPath.getParent());
+                // Use a temporary file to avoid partial writes
+                Path tempPath = targetPath.resolveSibling(targetPath.getFileName() + ".tmp");
+                try (InputStream inputStream = telegramClient.downloadFileAsStream(telegramFile)) {
+                    Files.copy(inputStream, tempPath, StandardCopyOption.REPLACE_EXISTING);
+                    // Atomically move temp to final location
+                    Files.move(tempPath, targetPath, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (IOException e) {
+                    // Clean up temp file on failure
+                    Files.deleteIfExists(tempPath);
+                    throw e;
+                }
+                System.out.println("Downloaded file: " + fileName);
+                return "/images/" + fileName;
+            } catch (Exception e) {
+                lastException = e;
+                System.err.println("Attempt " + attempt + " failed for fileId " + fileId + ": " + e.getMessage());
+                // Delete any incomplete file
+                try { Files.deleteIfExists(targetPath); } catch (IOException ignored) {}
+                if (attempt >= maxAttempts) break;
+                // Wait 1 second before retry
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted while waiting for retry", ie);
+                }
+            }
         }
-        return "/images/" + fileName;
+        throw new IOException("Failed to download file after " + maxAttempts + " attempts", lastException);
     }
 
     private void deleteMediaFiles(List<String> mediaUrls) {

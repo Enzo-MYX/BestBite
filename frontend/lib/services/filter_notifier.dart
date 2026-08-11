@@ -13,6 +13,7 @@ class FilterNotifier extends ChangeNotifier {
   String customUnit = 'minutes';
   String orderBy = 'none';
   bool reverse = false;
+  int refreshIntervalSeconds = 30;
 
   void toggleFilterByFavs() {
     onlyFavorites = !onlyFavorites;
@@ -60,6 +61,14 @@ class FilterNotifier extends ChangeNotifier {
     SettingsSaver.saveAll();
   }
 
+  void setRefreshInterval(int seconds) {
+    if (refreshIntervalSeconds != seconds) {
+      refreshIntervalSeconds = seconds;
+      notifyListeners();
+      SettingsSaver.saveAll();
+    }
+  }
+
   void resetFilters() {
     onlyFavorites = false;
     onlyWatched = false;
@@ -69,6 +78,7 @@ class FilterNotifier extends ChangeNotifier {
     customUnit = 'minutes';
     orderBy = 'none';
     reverse = false;
+    refreshIntervalSeconds = 30;
     notifyListeners();
     SettingsSaver.saveAll();
   }
