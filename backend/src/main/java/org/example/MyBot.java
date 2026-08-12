@@ -224,7 +224,9 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
 
     private List<String> downloadMediaRefs(List<MediaReference> refs) {
         List<String> urls = new ArrayList<>();
-        for (MediaReference ref : refs) {
+
+        for (int i = 0; i < refs.size(); i++) {
+            MediaReference ref = refs.get(i);
             try {
                 String ext;
                 switch (ref.type) {
@@ -233,7 +235,7 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
                     case "animation": ext = "gif"; break;
                     default: continue;
                 }
-                String url = downloadMedia(ref.fileId, ext, ref.chatId, ref.timestamp);
+                String url = downloadMedia(ref.fileId, ext, ref.chatId, ref.timestamp, urls.isEmpty() && !ext.equals("jpg"));
                 urls.add(url);
             } catch (TelegramApiException | IOException e) {
                 e.printStackTrace();
@@ -242,12 +244,13 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
         return urls;
     }
 
-    private String downloadMedia(String fileId, String extension, long chatId, long timestamp) throws TelegramApiException, IOException {
+    private String downloadMedia(String fileId, String extension, long chatId, long timestamp, boolean generateThumbnail) throws TelegramApiException, IOException {
         String fileHash = hashString(fileId);
         String fileName = chatId + "_" + timestamp + "_" + fileHash + "." + extension; // formatted in chatId_timestamp_FileId. mp4/jpg/gif
         Path targetPath = Paths.get("images/", fileName);
         if (Files.exists(targetPath)) {
             System.out.println("Reusing existing file: " + fileName);
+            if (generateThumbnail) generateThumbnail(targetPath);
             return "/images/" + fileName;
         }
 
@@ -273,23 +276,58 @@ public class MyBot implements LongPollingSingleThreadUpdateConsumer, AutoCloseab
                     throw e;
                 }
                 System.out.println("Downloaded file: " + fileName);
+                if (generateThumbnail) generateThumbnail(targetPath);
                 return "/images/" + fileName;
             } catch (Exception e) {
-                lastException = e;
-                System.err.println("Attempt " + attempt + " failed for fileId " + fileId + ": " + e.getMessage());
-                // Delete any incomplete file
-                try { Files.deleteIfExists(targetPath); } catch (IOException ignored) {}
-                if (attempt >= maxAttempts) break;
-                // Wait 1 second before retry
-                try {
-                    Thread.sleep(1000);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("Interrupted while waiting for retry", ie);
+                String message = e.getMessage();
+
+                if (message != null && message.contains("file is too big")) {
+                    System.err.println(
+                            "Skipping fileId " + fileId + " because Telegram reports that the file is too big."
+                    );
+
+                    throw new IOException("Telegram file is too big", e);
+                }
+                System.err.println("Attempt " + attempt + " failed for fileId " + fileId + ": " + message);
+                if (attempt == 3) {
+                    throw new IOException("Failed to download file after 3 attempts", e);
                 }
             }
         }
         throw new IOException("Failed to download file after " + maxAttempts + " attempts", lastException);
+    }
+
+    private String getThumbnailFileName(String mediaFileName) {
+        int dot = mediaFileName.lastIndexOf('.');
+        if (dot == -1) {
+            return mediaFileName + "_thumb.jpg";
+        }
+        return mediaFileName.substring(0, dot) + "_thumb.jpg";
+    }
+
+    private void generateThumbnail(Path mediaPath) throws IOException {
+        String fileName = mediaPath.getFileName().toString();
+        String thumbnailFileName = getThumbnailFileName(fileName);
+        Path thumbnailPath = mediaPath.resolveSibling(thumbnailFileName);
+        if (Files.exists(thumbnailPath)) {
+            return;
+        }
+        ProcessBuilder processBuilder = new ProcessBuilder("ffmpeg", "-y", "-i", mediaPath.toString(), "-frames:v", "1", "-q:v", "2", thumbnailPath.toString());
+        processBuilder.redirectErrorStream(true);
+        try {
+            Process process = processBuilder.start();
+            String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            int exitCode = process.waitFor();
+            if (exitCode != 0 || !Files.exists(thumbnailPath)) {
+                Files.deleteIfExists(thumbnailPath);
+                throw new IOException("FFmpeg failed to generate thumbnail for " + fileName + "\n" + output);
+            }
+            System.out.println("Generated thumbnail: " + thumbnailFileName);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            Files.deleteIfExists(thumbnailPath);
+            throw new IOException("Interrupted while generating thumbnail", e);
+        }
     }
 
     private void deleteMediaFiles(List<String> mediaUrls) {

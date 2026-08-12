@@ -165,6 +165,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return distance <= _regionNotifier.maxDistance;
   }
 
+  String _getHomeMediaUrl(String mediaUrl) {
+    final lower = mediaUrl.toLowerCase();
+    if (lower.endsWith('.mp4') || lower.endsWith('.gif')) {
+      final dot = mediaUrl.lastIndexOf('.');
+      return '${mediaUrl.substring(0, dot)}_thumb.jpg';
+    }
+    return mediaUrl;
+  }
+
   List<Event> _applyFiltersAndOrder(List<Event> events) {
     var filtered = List<Event>.from(events);
 
@@ -301,7 +310,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               borderRadius: BorderRadius.circular(12),
                               child: event.mediaUrls.isNotEmpty
                                   ? Image.network(
-                                'http://3.27.216.9:8080${event.mediaUrls.first}',
+                                'http://3.27.216.9:8080'
+                                '${_getHomeMediaUrl(event.mediaUrls.first)}',
                                 width: 90,
                                 height: 90,
                                 fit: BoxFit.cover,

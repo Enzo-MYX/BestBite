@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:video_player/video_player.dart';
 import '../models/event.dart';
 import '../services/favorites_notifier.dart';
 
@@ -17,45 +18,141 @@ class _DetailScreenState extends State<DetailScreen> {
   late PageController _pageController;
   int _currentPage = 0;
 
+  // Video controllers for videos currently displayed by the carousel.
+  final Map<int, VideoPlayerController> _videoControllers = {};
+  final Map<int, Future<void>> _videoInitializations = {};
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
     _favoritesNotifier = FavoritesNotifier.instance;
+
+    _initializeVideo(0);
+  }
+
+  bool _isVideo(String url) {
+    return url.toLowerCase().endsWith('.mp4');
+  }
+
+  void _initializeVideo(int index) {
+    final urls = widget.event.mediaUrls;
+
+    if (index < 0 || index >= urls.length) return;
+    if (!_isVideo(urls[index])) return;
+    if (_videoControllers.containsKey(index)) return;
+
+    final controller = VideoPlayerController.networkUrl(
+      Uri.parse(baseUrl + urls[index]),
+    );
+
+    _videoControllers[index] = controller;
+    _videoInitializations[index] = controller.initialize();
+  }
+
+  void _disposeVideo(int index) {
+    final controller = _videoControllers.remove(index);
+    _videoInitializations.remove(index);
+    controller?.dispose();
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    for (final controller in _videoControllers.values) {
+      controller.dispose();
+    }
+    _videoControllers.clear();
+    _videoInitializations.clear();
+
     super.dispose();
   }
 
   String _formatDateTime(DateTime dt) {
-    return '${dt.day}/${dt.month}/${dt.year} ${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
+    return '${dt.day}/${dt.month}/${dt.year} '
+        '${dt.hour}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
-  // Display the image in full‑screen
-  void _showFullImageCarousel(List<String> urls, int initialIndex) {
+  Widget _buildMedia(int index, {bool fullScreen = false}) {
+    final url = widget.event.mediaUrls[index];
+
+    if (_isVideo(url)) {
+      _initializeVideo(index);
+
+      final controller = _videoControllers[index]!;
+      final initialization = _videoInitializations[index]!;
+
+      return FutureBuilder<void>(
+        future: initialization,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(
+              child: CircularProgressIndicator(),
+            );
+          }
+
+          if (snapshot.hasError) {
+            return const Center(
+              child: Icon(
+                Icons.broken_image,
+                size: 50,
+              ),
+            );
+          }
+
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              if (controller.value.isPlaying) {
+                controller.pause();
+              } else {
+                controller.play();
+              }
+
+              setState(() {});
+            },
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: controller.value.aspectRatio,
+                child: VideoPlayer(controller),
+              ),
+            ),
+          );
+        },
+      );
+    }
+    return Image.network(
+      baseUrl + url,
+      fit: fullScreen ? BoxFit.contain : BoxFit.cover,
+      width: double.infinity,
+      errorBuilder: (_, __, ___) => const Icon(
+        Icons.broken_image,
+        size: 50,
+      ),
+    );
+  }
+
+  void _showFullMediaCarousel(int initialIndex) {
+    final urls = widget.event.mediaUrls;
+
     showDialog(
       context: context,
       builder: (_) => Dialog(
         insetPadding: EdgeInsets.zero,
-        backgroundColor: Colors.transparent,
+        backgroundColor: Colors.black,
         child: Stack(
           children: [
             PageView.builder(
               controller: PageController(initialPage: initialIndex),
               itemCount: urls.length,
+              onPageChanged: (index) {
+                _initializeVideo(index);
+              },
               itemBuilder: (ctx, index) {
                 return InteractiveViewer(
-                  child: Image.network(
-                    baseUrl + urls[index],
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.broken_image,
-                      size: 80,
-                      color: Colors.white,
-                    ),
+                  child: _buildMedia(
+                    index,
+                    fullScreen: true,
                   ),
                 );
               },
@@ -102,22 +199,43 @@ class _DetailScreenState extends State<DetailScreen> {
             controller: _pageController,
             itemCount: urls.length,
             onPageChanged: (index) {
+              // Pause the video we just left.
+              final previousController =
+              _videoControllers[_currentPage];
+
+              previousController?.pause();
+
               setState(() {
                 _currentPage = index;
               });
+              // Prepare the new video if necessary
+              _initializeVideo(index);
             },
             itemBuilder: (context, index) {
               return GestureDetector(
-                onTap: () => _showFullImageCarousel(urls, index),
-                child: Image.network(
-                  baseUrl + urls[index],
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  errorBuilder: (_, __, ___) => const Icon(
-                    Icons.broken_image,
-                    size: 50,
-                  ),
-                ),
+                onTap: () {
+                  final url = urls[index];
+
+                  if (_isVideo(url)) {
+                    final controller = _videoControllers[index];
+
+                    if (controller == null) {
+                      _initializeVideo(index);
+                      return;
+                    }
+
+                    if (controller.value.isPlaying) {
+                      controller.pause();
+                    } else {
+                      controller.play();
+                    }
+
+                    setState(() {});
+                  } else {
+                    _showFullMediaCarousel(index);
+                  }
+                },
+                child: _buildMedia(index),
               );
             },
           ),
@@ -246,21 +364,6 @@ class _DetailScreenState extends State<DetailScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  // Kept existing placeholder method (unchanged, but unused)
-  Widget _buildMediaPlaceholder(String label, dynamic value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Row(
-        children: [
-          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w500)),
-          Expanded(
-            child: Text(value == null ? 'null (to be added later)' : 'present – will display here'),
-          ),
-        ],
       ),
     );
   }
