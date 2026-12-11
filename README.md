@@ -1,10 +1,10 @@
-# 🍔 BiteDance
+# 🍔 BestBite
 
 ## Overview
 
-**BiteDance** is a mobile application designed to help NUS students discover free food events based on their proximity.
+**BestBite** is a mobile application designed to help NUS students discover free food events based on their proximity.
 
-Telegram groups frequently distribute free food notifications across campus. However, many of these opportunities are not practically useful because students may be located far away from the event location. BiteDance aims to reduce information overload by filtering and presenting only relevant opportunities that are realistically accessible to users.
+Telegram groups frequently distribute free food notifications across campus. However, many of these opportunities are not practically useful because students may be located far away from the event location. BestBite aims to reduce information overload by filtering and presenting only relevant opportunities that are realistically accessible to users.
 
 ---
 
@@ -289,4 +289,4 @@ The next stage of development will focus on completing the project's location-aw
 
 Our vision is to create a practical and efficient tool that helps NUS students discover nearby free food opportunities without being overwhelmed by irrelevant notifications.
 
-By combining Telegram event extraction, location intelligence, and mobile accessibility, BiteDance aims to make free food discovery smarter, faster, and more convenient for students.
+By combining Telegram event extraction, location intelligence, and mobile accessibility, BestBite aims to make free food discovery smarter, faster, and more convenient for students.
